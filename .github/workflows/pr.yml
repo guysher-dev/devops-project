@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t devops-project .
+      - run: docker build -f Dockerfile.api -t budgetbuddy-api .
+      - run: docker build -f Dockerfile.web -t budgetbuddy-web .
 
   integration-tests:
     needs: image-build

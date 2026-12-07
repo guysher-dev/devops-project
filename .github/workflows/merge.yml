@@ -13,14 +13,16 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - run: docker build -t ${{ vars.DOCKERHUB_USERNAME }}/devops-project:${{ github.sha }} .
-      - run: docker push ${{ vars.DOCKERHUB_USERNAME }}/devops-project:${{ github.sha }}
+      - run: docker build -f Dockerfile.api -t ${{ vars.DOCKERHUB_USERNAME }}/devops-project:api-${{ github.sha }} .
+      - run: docker build -f Dockerfile.web -t ${{ vars.DOCKERHUB_USERNAME }}/devops-project:web-${{ github.sha }} .
+      - run: docker push ${{ vars.DOCKERHUB_USERNAME }}/devops-project:api-${{ github.sha }}
+      - run: docker push ${{ vars.DOCKERHUB_USERNAME }}/devops-project:web-${{ github.sha }}
 
   deploy:
     needs: image-push
     runs-on: ubuntu-latest
     steps:
-      - run: echo "deploy - Task 6 deploys the image here"
+      - run: echo "deploy - Task 6 deploys the images here"
 
   smoke-test:
     needs: deploy
