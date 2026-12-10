@@ -21,11 +21,56 @@ jobs:
   deploy:
     needs: image-push
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      api_host: ${{ steps.hosts.outputs.api_host }}
+      web_host: ${{ steps.hosts.outputs.web_host }}
     steps:
-      - run: echo "deploy - Task 6 deploys the images here"
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name ${{ vars.EKS_CLUSTER }} --region ${{ vars.AWS_REGION }}
+      - name: Set the image tag
+        run: sed -i "s/IMAGE_TAG/${{ github.sha }}/" deploy/*.yaml
+      - run: kubectl apply -n web -f deploy/
+      - run: kubectl rollout status deployment/api -n web --timeout=300s
+      - run: kubectl rollout status deployment/web -n web --timeout=300s
+      - name: Wait for the load balancers
+        id: hosts
+        run: |
+          for i in $(seq 1 30); do
+            API=$(kubectl get svc api -n web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            WEB=$(kubectl get svc web -n web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$API" ] && [ -n "$WEB" ]; then break; fi
+            sleep 10
+          done
+          test -n "$API" && test -n "$WEB"
+          echo "api_host=$API" >> "$GITHUB_OUTPUT"
+          echo "web_host=$WEB" >> "$GITHUB_OUTPUT"
 
   smoke-test:
     needs: deploy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      API_HOST: ${{ needs.deploy.outputs.api_host }}
+      WEB_HOST: ${{ needs.deploy.outputs.web_host }}
     steps:
-      - run: echo "smoke-test - Task 6 calls the deployed app here"
+      - name: API health
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors http://$API_HOST/healthz
+      - name: Web health
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors http://$WEB_HOST/healthz
+      - name: API create, read and delete a transaction
+        run: |
+          DAY=$(date +%F)
+          BODY='{"description": "smoke test", "amount_agorot": 100, "kind": "expense", "category": "Other", "day": "'$DAY'"}'
+          ID=$(curl --fail --silent --show-error -X POST http://$API_HOST/transactions -H "Content-Type: application/json" -d "$BODY" | jq -r .id)
+          curl --fail --silent --show-error http://$API_HOST/transactions/$ID
+          curl --fail --silent --show-error -X DELETE http://$API_HOST/transactions/$ID
+      - name: Web page loads from the API
+        run: curl --fail --silent --show-error --output /dev/null http://$WEB_HOST/
