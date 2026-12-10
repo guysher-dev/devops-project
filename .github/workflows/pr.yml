@@ -45,12 +45,46 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f Dockerfile.api -t budgetbuddy-api .
       - run: docker build -f Dockerfile.web -t budgetbuddy-web .
+      - run: docker save -o api.tar budgetbuddy-api
+      - run: docker save -o web.tar budgetbuddy-web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: images
+          path: |
+            api.tar
+            web.tar
+          retention-days: 1
 
   integration-tests:
     needs: image-build
     runs-on: ubuntu-latest
     steps:
-      - run: echo "integration-tests"
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
+      - run: docker load -i api.tar
+      - run: docker load -i web.tar
+      - name: Start the containers
+        run: |
+          docker run -d --name api --network host budgetbuddy-api
+          docker run -d --name web --network host -e API_URL=http://127.0.0.1:8000 budgetbuddy-web
+          curl --fail --silent --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/healthz
+          curl --fail --silent --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:5000/healthz
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest integration
+      - name: Container logs
+        if: failure()
+        run: |
+          docker logs api
+          docker logs web
 
   security:
     needs: image-build
