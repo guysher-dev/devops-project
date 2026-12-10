@@ -22,7 +22,7 @@ ITEM = {
 
 
 def test_health(client):
-    assert client.get("/healthz").json() == {"status": "broken"}
+    assert client.get("/healthz").json() == {"status": "ok"}
 
 
 def test_crud(client):
