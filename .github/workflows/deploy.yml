@@ -1,0 +1,61 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      web_host: ${{ steps.host.outputs.web_host }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name ${{ vars.EKS_CLUSTER }} --region ${{ vars.AWS_REGION }}
+      - name: Set the image tag
+        run: sed -i "s/IMAGE_TAG/${{ inputs.tag }}/" deploy/*.yaml
+      - run: kubectl apply -n ${{ vars.NAMESPACE }} -f deploy/
+      - run: kubectl rollout status deployment/api -n ${{ vars.NAMESPACE }} --timeout=300s
+      - run: kubectl rollout status deployment/web -n ${{ vars.NAMESPACE }} --timeout=300s
+      - name: Wait for the load balancer
+        id: host
+        run: |
+          for i in $(seq 1 30); do
+            WEB=$(kubectl get svc web -n ${{ vars.NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$WEB" ]; then break; fi
+            sleep 10
+          done
+          test -n "$WEB"
+          echo "web_host=$WEB" >> "$GITHUB_OUTPUT"
+
+  smoke-test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WEB_HOST: ${{ needs.deploy.outputs.web_host }}
+    steps:
+      - name: Web health
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors http://$WEB_HOST/healthz
+      - name: The new version is live
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-all-errors http://$WEB_HOST/version > version.json
+          cat version.json
+          jq -e --arg tag "${{ inputs.tag }}" '.version == $tag' version.json
+      - name: Page loads data from the API
+        run: curl --fail --silent --show-error --output /dev/null http://$WEB_HOST/

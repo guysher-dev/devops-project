@@ -39,7 +39,6 @@ metadata:
   labels:
     app: api
 spec:
-  type: LoadBalancer
   selector:
     app: api
   ports:

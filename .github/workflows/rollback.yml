@@ -1,0 +1,33 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to roll back
+        required: true
+        type: choice
+        options: [staging, production]
+      tag:
+        description: Full commit SHA of the version to bring back
+        required: true
+        type: string
+
+jobs:
+  check-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both images exist on Docker Hub
+        run: |
+          docker manifest inspect ${{ vars.DOCKERHUB_USERNAME }}/devops-project:api-${{ inputs.tag }} > /dev/null
+          docker manifest inspect ${{ vars.DOCKERHUB_USERNAME }}/devops-project:web-${{ inputs.tag }} > /dev/null
+
+  rollback:
+    needs: check-tag
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      environment: ${{ inputs.environment }}
+      tag: ${{ inputs.tag }}

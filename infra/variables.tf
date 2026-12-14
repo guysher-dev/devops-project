@@ -34,10 +34,10 @@ variable "github_repo" {
   default     = "guysher-dev@161312826/devops-project@1425915924"
 }
 
-variable "namespace" {
-  description = "The one namespace the pipeline may change"
-  type        = string
-  default     = "web"
+variable "namespaces" {
+  description = "The namespaces the pipeline may change: staging and production"
+  type        = list(string)
+  default     = ["web-staging", "web"]
 }
 
 variable "create_github_oidc_provider" {
