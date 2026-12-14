@@ -7,6 +7,13 @@ from flask import Flask, redirect, render_template, request, url_for
 
 app = Flask(__name__)
 API = os.getenv("API_URL", "http://127.0.0.1:8000")
+VERSION = os.getenv("APP_VERSION", "dev")
+POD = os.getenv("HOSTNAME", "local")
+
+
+@app.context_processor
+def version_info():
+    return {"version": VERSION[:7], "pod": POD}
 
 
 @app.template_filter("money")
@@ -83,3 +90,8 @@ def delete(item_id):
 @app.get("/healthz")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/version")
+def version():
+    return {"version": VERSION, "pod": POD}
