@@ -33,7 +33,10 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = [
+        "repo:${var.github_repo}:environment:staging",
+        "repo:${var.github_repo}:environment:production",
+      ]
     }
   }
 }
@@ -70,7 +73,7 @@ resource "aws_eks_access_policy_association" "pipeline" {
 
   access_scope {
     type       = "namespace"
-    namespaces = [var.namespace]
+    namespaces = var.namespaces
   }
 
   depends_on = [aws_eks_access_entry.pipeline]
