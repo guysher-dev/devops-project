@@ -42,7 +42,7 @@ function applyTheme(theme) {
 
 const savedTheme = localStorage.getItem("budgetbuddy-theme");
 
-applyTheme(savedTheme === "light" ? "light" : "dark");
+applyTheme(savedTheme === "dark" ? "dark" : "light");
 
 themeToggle.addEventListener("click", () => {
     const current = document.documentElement.getAttribute("data-bs-theme");
